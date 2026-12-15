@@ -7,7 +7,7 @@ import { Editor, GRID, moveSelection, TOOLS } from "./editor.ts"
 import type { Tool } from "./editor.ts"
 import { Inspector } from "./inspector.ts"
 import { McpAppTransport } from "./mcp.ts"
-import { EmbeddedReadOnlyTransport, HttpTransport, readBootstrap, ToolError } from "./transport.ts"
+import { BrowserSandboxTransport, EmbeddedReadOnlyTransport, HttpTransport, readBootstrap, ToolError } from "./transport.ts"
 import type { Transport } from "./transport.ts"
 import { WorkspaceView } from "./workspace.ts"
 
@@ -15,6 +15,7 @@ const bootstrap = readBootstrap()
 let transport: Transport
 if (bootstrap.mode === "mcp") transport = new McpAppTransport()
 else if (bootstrap.mode === "http") transport = new HttpTransport(bootstrap.token)
+else if (bootstrap.mode === "browser") transport = new BrowserSandboxTransport(bootstrap.diagram)
 else transport = new EmbeddedReadOnlyTransport(bootstrap.diagram)
 
 const editableTransport = transport.mode === "embedded" ? undefined : transport
@@ -243,7 +244,7 @@ async function layoutDocument(direction: LayoutDirection, clearWaypoints: boolea
 async function exportDocument(format: ExportFormat, options: ExportOptions, overwrite: boolean): Promise<void> {
   await withDocument(async (ref, revision) => {
     const result = await editableTransport!.export(ref, revision, format, options, overwrite)
-    const location = transport.mode === "http" ? result.fileName : result.path
+    const location = transport.mode === "http" || transport.mode === "browser" ? result.fileName : result.path
     const message = [location, ...result.warnings].join(" · ")
     workspace.report(message, result)
   })
@@ -344,7 +345,6 @@ document.addEventListener("keydown", event => {
   } else if (!modifier && onCanvas && (key === "delete" || key === "backspace")) {
     event.preventDefault()
     editor.deleteSelection()
-    if (editor.confirmation) inspectSelection()
   } else if (!modifier && onCanvas) {
     const tool = TOOLS.find(item => item[2].toLowerCase() === key)?.[0]
     if (tool) {
@@ -379,6 +379,9 @@ if (transport.mode === "embedded") {
   editor.mount(transport.diagram, true)
   workspace.setSurface(false, true)
   canvas.fit()
+} else if (bootstrap.mode === "browser") {
+  void navigate(() => editableTransport!.load({ root: "data", path: "demo.wirebox.json" }))
+  void listDocuments()
 } else if (bootstrap.mode === "http") {
   const initialRef = bootstrap.initialRef
   if (initialRef) void navigate(() => editableTransport!.load(initialRef))

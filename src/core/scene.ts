@@ -239,6 +239,31 @@ export function computeJunctions(
       }
     }
 
+    // Include proper perpendicular intersections between same-trunk segments (4-way taps without bends).
+    for (let i = 0; i < segments.length; i++) {
+      const s1 = segments[i]!
+      const h1 = Math.abs(s1.a.y - s1.b.y) < COORD_EPS
+      for (let j = i + 1; j < segments.length; j++) {
+        const s2 = segments[j]!
+        if (s1.linkId === s2.linkId) continue
+        const h2 = Math.abs(s2.a.y - s2.b.y) < COORD_EPS
+        if (h1 === h2) continue
+        const horiz = h1 ? s1 : s2
+        const vert = h1 ? s2 : s1
+        const minX = Math.min(horiz.a.x, horiz.b.x) + COORD_EPS
+        const maxX = Math.max(horiz.a.x, horiz.b.x) - COORD_EPS
+        const minY = Math.min(vert.a.y, vert.b.y) + COORD_EPS
+        const maxY = Math.max(vert.a.y, vert.b.y) - COORD_EPS
+        const x = vert.a.x
+        const y = horiz.a.y
+        if (x > minX && x < maxX && y > minY && y < maxY) {
+          const pt = { x, y }
+          const key = pointKey(pt)
+          if (!portKeys.has(key) && !candidates.has(key)) candidates.set(key, pt)
+        }
+      }
+    }
+
     for (const point of candidates.values()) {
       let hasPosX = false
       let hasNegX = false
@@ -282,16 +307,15 @@ function buildFlagGeometry(
   role: "out" | "in",
   direction: Link["direction"],
   width: number,
-  stackIndex: number,
+  offsetPx: number,
 ): { stub: [Point, Point]; polygon: Point[]; bounds: Rect; textCenter: Point } {
-  const stepOffset = stackIndex * (FLAG_HEIGHT + 4)
   const px = port.point.x
   const py = port.point.y
   const h = FLAG_HEIGHT
 
   if (port.side === "right" || port.side === "left") {
     const sign = port.side === "right" ? 1 : -1
-    const sy = py + stepOffset
+    const sy = py + offsetPx
     const sx = px + sign * FLAG_STUB
     const stub: [Point, Point] = [{ x: px, y: py }, { x: sx, y: sy }]
     const x0 = sign > 0 ? sx : sx - width
@@ -327,7 +351,7 @@ function buildFlagGeometry(
   }
 
   const sign = port.side === "bottom" ? 1 : -1
-  const sx = px + stepOffset
+  const sx = px + offsetPx
   const sy = py + sign * FLAG_STUB
   const stub: [Point, Point] = [{ x: px, y: py }, { x: sx, y: sy }]
   const x0 = sx - width / 2
@@ -369,7 +393,7 @@ function computeNetFlags(
   const groups = new Map<string, FlagGroup>()
   const addEnd = (link: Link, blockId: Id, portId: Id, role: "out" | "in") => {
     const iface = interfaces.get(link.interfaceId)!
-    const label = link.label.trim() || iface.name
+    const label = link.label.trim() || iface.name.trim()
     const netKey = `${link.interfaceId}\0${label.toLowerCase()}`
     const id = `${blockId}:${portId}:${role}:${netKey}`
     let group = groups.get(id)
@@ -428,14 +452,12 @@ function computeNetFlags(
     }
   }
 
-  const stackByPort = new Map<string, number>()
+  const stackOffsetByPort = new Map<string, number>()
   const flags: NetFlag[] = []
   for (const group of groups.values()) {
     const geom = portGeometry.get(group.blockId)?.get(group.portId)
     if (!geom) continue
     const portKey = `${group.blockId}:${group.portId}`
-    const stackIndex = stackByPort.get(portKey) ?? 0
-    stackByPort.set(portKey, stackIndex + 1)
 
     let callout: string | undefined
     if (options.showContractCallouts !== false) {
@@ -451,7 +473,16 @@ function computeNetFlags(
     const displayText = callout ? `${group.label} ${callout}` : group.label
     const tipPad = geom.side === "left" || geom.side === "right" ? FLAG_TIP * 2 : 0
     const width = Math.max(44, Math.ceil(measureText(displayText, 11, true) + FLAG_PAD * 2 + tipPad))
-    const { stub, polygon, bounds, textCenter } = buildFlagGeometry(geom, group.role, group.direction, width, stackIndex)
+    const prevEnd = stackOffsetByPort.get(portKey)
+    let offsetPx = 0
+    if (geom.side === "left" || geom.side === "right") {
+      offsetPx = prevEnd === undefined ? 0 : prevEnd + FLAG_HEIGHT / 2 + 4
+      stackOffsetByPort.set(portKey, offsetPx + FLAG_HEIGHT / 2)
+    } else {
+      offsetPx = prevEnd === undefined ? 0 : prevEnd + width / 2 + 6
+      stackOffsetByPort.set(portKey, offsetPx + width / 2)
+    }
+    const { stub, polygon, bounds, textCenter } = buildFlagGeometry(geom, group.role, group.direction, width, offsetPx)
     const flag: NetFlag = {
       id: group.id,
       blockId: group.blockId,

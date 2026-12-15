@@ -1,34 +1,60 @@
 # Wirebox
 
-Lightweight architecture diagram editor, viewer, exporter, and Antigravity MCP App plugin built for robotics and embedded/software system diagrams.
+Lightweight architecture diagram editor, viewer, exporter, and MCP server built for robotics, embedded, and software system diagrams.
 
-Wirebox strips away UML/BPMN clutter and focuses on four primitives — **Blocks**, **Groups**, **Notes**, and **Orthogonal Links** — plus two capabilities standard diagram tools miss:
+**[Try live in browser (GitHub Pages)](https://s-elisei.github.io/wirebox/)** — full interactive editor in your browser (drag blocks, edit ports, wire shared trunks, attach EDA net labels, open/download `.wirebox.json`, export SVG/HTML) with zero backend or install.
+
+![Wirebox interactive demo](docs/demo.gif)
+
+Wirebox strips away UML/BPMN clutter and focuses on four primitives — **Blocks**, **Groups**, **Notes**, and **Orthogonal Links** — plus capabilities standard diagram tools miss:
 - **Uniform per-side block ports**: assign any number of ports on `top`, `right`, `bottom`, and `left` with automatic even spacing and stable port IDs that preserve link attachments across edits and resizes.
 - **Typed communication contracts**: attach interface presets (`CAN`, `ROS2`, `SHM`, `UART`, `GMSL`, `Ethernet`, `Modbus`, `Power`, `Signal`, or custom), coordinate `frame` (`map`, `odom`, `base_link`), `rate`, `msgType`, multiline `payload` schemas, and `notes` directly to links — inspected interactively on the canvas and exported as a clean specification table on PDF Page 2+.
+- **Shared trunks with E3 junctions & EDA net labels**: multi-branch wires sharing a port and interface route along a common trunk with automatic E3 junction dots; cross-cutting signals (`e_stop`, `24V`, `move_permission`) collapse into compact directional net-label flags with paired highlighting across the whole diagram.
 
 ---
 
 ## Quick Start
 
-```powershell
+```bash
+git clone https://github.com/S-Elisei/wirebox.git
+cd wirebox
 npm ci
 npm run build
-npm run deploy
 ```
 
-- **Inside Antigravity**: once deployed to `%USERPROFILE%\.gemini\config\plugins\wirebox`, open Wirebox from the side pane (`+` menu) or left sidebar, or ask the assistant to draw/preview/export a diagram via the `wirebox` MCP tools.
+### Use with AI Agents (MCP)
+
+- **Antigravity (MCP App with interactive side pane)**:
+  ```bash
+  npm run deploy
+  ```
+  Deploys to `~/.gemini/config/plugins/wirebox` (Windows/Linux/macOS). Open Wirebox from the side pane (`+` menu) or ask the agent to create, diagnose, and export diagrams.
+- **OpenAI Codex CLI**:
+  ```bash
+  mkdir -p ~/.codex/skills/wirebox
+  cp -r plugin/skills/wirebox/* ~/.codex/skills/wirebox/
+  codex mcp add wirebox -- node /abs/path/to/wirebox/dist/wirebox.cjs mcp --data-dir /abs/path/to/data
+  ```
+- **Claude Code / other stdio MCP clients**:
+  ```bash
+  claude mcp add wirebox -- node /abs/path/to/wirebox/dist/wirebox.cjs mcp --data-dir /abs/path/to/data
+  ```
+  (Copy `plugin/skills/wirebox/SKILL.md` into your skills folder if desired; view/edit interactively in any browser via `npm run serve`.)
+
+### Local Browser Editor & CLI
+
 - **Standalone local browser editor**:
-  ```powershell
+  ```bash
   npm run serve -- examples/demo.wirebox.json
   ```
-- **CLI exports**:
-  ```powershell
+- **CLI exports (vector PDF with Page 2+ spec table, offline HTML, SVG)**:
+  ```bash
   node dist/wirebox.cjs export examples/demo.wirebox.json --format pdf
   node dist/wirebox.cjs export examples/demo.wirebox.json --format html
   node dist/wirebox.cjs export examples/demo.wirebox.json --format svg
   ```
 - **Deterministic layered auto-layout**:
-  ```powershell
+  ```bash
   node dist/wirebox.cjs layout examples/demo.wirebox.json --direction left-right
   ```
 

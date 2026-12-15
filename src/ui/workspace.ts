@@ -3,6 +3,7 @@ import { searchDiagram } from "../core/search.ts"
 import type { Diagram, DocumentSummary, ExportFormat, ExportOptions, ExportResult, Ref, SearchHit } from "../shared/protocol.ts"
 import { TOOLS } from "./editor.ts"
 import type { Editor, Tool } from "./editor.ts"
+import { BrowserSandboxTransport } from "./transport.ts"
 import type { Transport } from "./transport.ts"
 
 interface WorkspaceActions {
@@ -138,7 +139,30 @@ export class WorkspaceView {
     this.createForm = this.makeCreateForm()
     this.openForm = this.makeOpenForm()
     this.openForm.hidden = !allowOpenPath
-    if (this.transport.mode !== "embedded") {
+    if (this.transport.mode === "browser" && this.transport instanceof BrowserSandboxTransport) {
+      const browserTransport = this.transport
+      this.browseOpenButton = button("Open .wirebox.json…", () => { void this.browseAndOpen() }, "Load a local .wirebox.json file in browser")
+      this.browseOpenButton.className = "browse-button"
+      const downloadJson = button("Download .wirebox.json", () => {
+        const name = browserTransport.downloadJson(this.editor.ref?.path ?? "diagram.wirebox.json", this.editor.diagram)
+        this.closePopovers()
+        this.report(`Downloaded ${name}`)
+      }, "Save current diagram to disk")
+      const resetDemo = button("Reset demo", () => {
+        try {
+          const doc = browserTransport.resetDemo()
+          this.closePopovers()
+          void this.actions.open(doc.ref).then(opened => {
+            if (opened) this.report("Reset demo diagram")
+          })
+        } catch (error) {
+          this.report(error instanceof Error ? error.message : String(error))
+        }
+      }, "Restore the default showcase diagram")
+      const row = node("div", "button-row")
+      row.append(downloadJson, resetDemo)
+      this.documentsPopover.append(this.browseOpenButton, row, this.documentList, this.createForm)
+    } else if (this.transport.mode !== "embedded") {
       this.browseOpenButton = button("Open file…", () => { void this.browseAndOpen() }, "Choose a .wirebox.json file")
       this.browseOpenButton.className = "browse-button"
       this.documentsPopover.append(this.browseOpenButton, this.documentList, this.createForm, this.openForm)
@@ -293,7 +317,7 @@ export class WorkspaceView {
     const submit = node("button", "", "Create in workspace")
     const actionsRow = node("div", "button-row")
     actionsRow.append(submit)
-    if (this.transport.mode !== "embedded") {
+    if (this.transport.mode !== "embedded" && this.transport.mode !== "browser") {
       const transport = this.transport
       const saveInFolder = button("Save in folder…", () => {
         const heading = title.value.trim() || "Untitled Diagram"
@@ -360,7 +384,10 @@ export class WorkspaceView {
   private makeExportForm(): void {
     const form = node("form")
     const format = node("select")
-    const formats = [["pdf", "PDF"], ["html", "Interactive HTML"], ["svg", "SVG"]]
+    const isBrowser = this.transport.mode === "browser"
+    const formats = isBrowser
+      ? [["svg", "SVG"], ["html", "Interactive HTML"]]
+      : [["pdf", "PDF"], ["html", "Interactive HTML"], ["svg", "SVG"]]
     for (const [value, text] of formats) {
       const option = node("option", "", text)
       option.value = value!
@@ -373,8 +400,14 @@ export class WorkspaceView {
     for (const checkbox of [legend, callouts, badges, overwrite]) checkbox.type = "checkbox"
     legend.checked = callouts.checked = true
     badges.checked = false
-    const submit = node("button", "", "Export diagram")
-    form.append(label("Format", format), label("Legend", legend), label("Callouts", callouts), label("Badges", badges), label("Overwrite", overwrite), submit)
+    const submit = node("button", "", isBrowser ? "Download export" : "Export diagram")
+    if (isBrowser) {
+      form.append(label("Format", format), label("Legend", legend), label("Callouts", callouts), label("Badges", badges), submit)
+      const hint = node("p", "muted", "Vector multi-page PDF export is available in local CLI / MCP.")
+      form.append(hint)
+    } else {
+      form.append(label("Format", format), label("Legend", legend), label("Callouts", callouts), label("Badges", badges), label("Overwrite", overwrite), submit)
+    }
     form.addEventListener("submit", event => {
       event.preventDefault()
       this.closePopovers()
@@ -480,6 +513,15 @@ export class WorkspaceView {
       for (const link of diagram.links) {
         counts.set(link.interfaceId, (counts.get(link.interfaceId) ?? 0) + 1)
         if (link.lineStyle === "dashed") dashed++
+      }
+      for (const block of diagram.blocks) {
+        for (const ports of Object.values(block.ports)) {
+          for (const port of ports) {
+            if (port.netLabel) {
+              counts.set(port.netLabel.interfaceId, (counts.get(port.netLabel.interfaceId) ?? 0) + 1)
+            }
+          }
+        }
       }
       const items: HTMLElement[] = []
       for (const definition of diagram.interfaces) {
@@ -611,7 +653,14 @@ export class WorkspaceView {
     const save = node("button", "", "Save in workspace")
     const saveRow = node("div", "button-row")
     saveRow.append(save)
-    if (this.transport.mode !== "embedded") {
+    if (this.transport.mode === "browser" && this.transport instanceof BrowserSandboxTransport) {
+      const browserTransport = this.transport
+      const downloadCopy = button("Download .wirebox.json", () => {
+        const name = browserTransport.downloadJson(documentFileName(path.value || `${base}-copy`), this.editor.diagram)
+        this.report(`Downloaded ${name}`)
+      })
+      saveRow.append(downloadCopy)
+    } else if (this.transport.mode !== "embedded") {
       const transport = this.transport
       const saveFolder = button("Save in folder…", () => {
         saveFolder.disabled = true

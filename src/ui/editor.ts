@@ -67,7 +67,8 @@ export function listExistingNetLabels(diagram: Diagram): NetLabelOption[] {
 
   for (const link of diagram.links) {
     if (link.display !== "label") continue
-    const entry = touch(link.interfaceId, link.label)
+    const ifaceName = diagram.interfaces.find(item => item.id === link.interfaceId)?.name ?? ""
+    const entry = touch(link.interfaceId, link.label.trim() || ifaceName)
     if (!entry) continue
     entry.hasSource = true
     entry.hasTarget = true
@@ -114,7 +115,6 @@ export class Editor {
   revision: Revision | undefined
   conflict: ToolError | undefined
   error: string | undefined
-  confirmation: { message: string; links: Link[]; accept: () => void } | undefined
   pendingLink: { from: Endpoint; to: Endpoint } | undefined
   noteBounds: ReadonlyMap<Id, Rect> = new Map()
   private undoStack: Diagram[] = []
@@ -225,7 +225,6 @@ export class Editor {
   }
 
   private afterEdit(typing: boolean): void {
-    this.confirmation = undefined
     this.pendingLink = undefined
     this.pruneSelection()
     this.editGeneration++
@@ -287,7 +286,7 @@ export class Editor {
     this.selection = new Set()
     this.selectedPort = this.hovered = this.searchHit = undefined
     this.highlightedInterface = this.filteredInterface = undefined
-    this.confirmation = this.pendingLink = undefined
+    this.pendingLink = undefined
   }
 
   select(id?: Id, extend = false, portId?: Id): void {
@@ -321,62 +320,30 @@ export class Editor {
 
   setPortCount(blockId: Id, side: Side, count: number): void {
     if (!this.editable) return
-    const result = setSidePortCount(this.diagram, blockId, side, count)
-    if (result.ok) {
-      this.commit(result.diagram)
-    } else {
-      this.confirmDeletion("Remove the port and its connected links?", result.affectedLinkIds, () => {
-        const confirmed = setSidePortCount(this.diagram, blockId, side, count, { deleteConnectedLinks: true })
-        if (confirmed.ok) this.commit(confirmed.diagram)
-      })
-    }
+    const result = setSidePortCount(this.diagram, blockId, side, count, { deleteConnectedLinks: true })
+    if (result.ok) this.commit(result.diagram)
   }
 
   deletePort(blockId: Id, portId: Id): void {
     if (!this.editable) return
-    const result = removePort(this.diagram, blockId, portId)
-    if (result.ok) {
-      this.commit(result.diagram)
-    } else {
-      this.confirmDeletion("Remove the port and its connected links?", result.affectedLinkIds, () => {
-        const confirmed = removePort(this.diagram, blockId, portId, { action: "delete-links" })
-        if (confirmed.ok) this.commit(confirmed.diagram)
-      })
-    }
+    const result = removePort(this.diagram, blockId, portId, { action: "delete-links" })
+    if (result.ok) this.commit(result.diagram)
   }
 
   deleteSelection(): void {
     if (!this.editable || !this.selection.size) return
     const ids = new Set(this.selection)
-    const dependent = this.diagram.links.filter(link => ids.has(link.from.blockId) || ids.has(link.to.blockId))
-    for (const link of dependent) ids.add(link.id)
-    const diagram = this.diagram
-    const next = {
-      ...diagram, blocks: diagram.blocks.filter(item => !ids.has(item.id)),
-      groups: diagram.groups.filter(item => !ids.has(item.id)), notes: diagram.notes.filter(item => !ids.has(item.id)),
-      links: diagram.links.filter(item => !ids.has(item.id)),
+    for (const link of this.diagram.links) {
+      if (ids.has(link.from.blockId) || ids.has(link.to.blockId)) ids.add(link.id)
     }
-    if (dependent.length) {
-      this.confirmDeletion("Delete the selection and its connected links?", dependent.map(link => link.id), () => this.commit(next))
-    } else this.commit(next)
-  }
-
-  private confirmDeletion(message: string, ids: Id[], accept: () => void): void {
-    const affected = new Set(ids)
-    this.confirmation = { message, links: this.diagram.links.filter(link => affected.has(link.id)), accept }
-    this.notify()
-  }
-
-  dismissConfirmation(): void {
-    this.confirmation = undefined
-    this.notify()
-  }
-
-  acceptConfirmation(): void {
-    if (!this.editable) return
-    const confirmation = this.confirmation
-    this.confirmation = undefined
-    confirmation?.accept()
+    const diagram = this.diagram
+    this.commit({
+      ...diagram,
+      blocks: diagram.blocks.filter(item => !ids.has(item.id)),
+      groups: diagram.groups.filter(item => !ids.has(item.id)),
+      notes: diagram.notes.filter(item => !ids.has(item.id)),
+      links: diagram.links.filter(item => !ids.has(item.id)),
+    })
   }
 
   duplicate(): void {
@@ -432,6 +399,7 @@ export class Editor {
     const diagram = this.diagram
     const id = makeId(diagram, "link")
     const link: Link = { id, ...this.pendingLink, interfaceId, label: "", direction: "one-way", lineStyle: "solid" }
+    this.tool = "select"
     this.setSelection(new Set([id]))
     this.commit({ ...diagram, links: [...diagram.links, link] })
   }
@@ -444,23 +412,30 @@ export class Editor {
     const diagram = this.diagram
     const selfKey = `${blockId}\0${portId}`
 
-    const sources = new Map<string, Endpoint>()
-    const targets = new Map<string, Endpoint>()
+    const ifaceNames = new Map(diagram.interfaces.map(item => [item.id, item.name]))
+    const effectiveNetName = (link: Link): string =>
+      (link.label.trim() || ifaceNames.get(link.interfaceId)?.trim() || "").toLowerCase()
+
+    const sources = new Map<string, { endpoint: Endpoint; role: "out" | "inout" }>()
+    const targets = new Map<string, { endpoint: Endpoint; role: "in" | "inout" }>()
     let template: Link | undefined
 
     for (const link of diagram.links) {
       if (link.display !== "label" || link.interfaceId !== interfaceId) continue
-      if (link.label.trim().toLowerCase() !== norm) continue
+      if (effectiveNetName(link) !== norm) continue
       if (!template) template = link
       const fk = `${link.from.blockId}\0${link.from.portId}`
       const tk = `${link.to.blockId}\0${link.to.portId}`
+      const bidir = link.direction === "bidirectional"
       if (fk !== selfKey) {
-        sources.set(fk, link.from)
-        if (link.direction === "bidirectional") targets.set(fk, link.from)
+        const prevSrc = sources.get(fk)
+        sources.set(fk, { endpoint: link.from, role: bidir || prevSrc?.role === "inout" ? "inout" : "out" })
+        if (bidir) targets.set(fk, { endpoint: link.from, role: "inout" })
       }
       if (tk !== selfKey) {
-        targets.set(tk, link.to)
-        if (link.direction === "bidirectional") sources.set(tk, link.to)
+        const prevDst = targets.get(tk)
+        targets.set(tk, { endpoint: link.to, role: bidir || prevDst?.role === "inout" ? "inout" : "in" })
+        if (bidir) sources.set(tk, { endpoint: link.to, role: "inout" })
       }
     }
     for (const block of diagram.blocks) {
@@ -471,8 +446,12 @@ export class Editor {
           const key = `${block.id}\0${port.id}`
           if (key === selfKey) continue
           const ep: Endpoint = { blockId: block.id, portId: port.id }
-          if (stub.role === "out" || stub.role === "inout") sources.set(key, ep)
-          if (stub.role === "in" || stub.role === "inout") targets.set(key, ep)
+          if (stub.role === "out" || stub.role === "inout") {
+            sources.set(key, { endpoint: ep, role: stub.role })
+          }
+          if (stub.role === "in" || stub.role === "inout") {
+            targets.set(key, { endpoint: ep, role: stub.role })
+          }
         }
       }
     }
@@ -480,30 +459,46 @@ export class Editor {
     const pairs: Array<{ from: Endpoint; to: Endpoint; direction: Link["direction"] }> = []
     const selfEp: Endpoint = { blockId, portId }
     if (role === "in") {
-      for (const src of sources.values()) pairs.push({ from: src, to: selfEp, direction: "one-way" })
+      for (const src of sources.values()) pairs.push({ from: src.endpoint, to: selfEp, direction: "one-way" })
     } else if (role === "out") {
-      for (const dst of targets.values()) pairs.push({ from: selfEp, to: dst, direction: "one-way" })
+      for (const dst of targets.values()) pairs.push({ from: selfEp, to: dst.endpoint, direction: "one-way" })
     } else {
-      const peers = new Map<string, Endpoint>([...sources, ...targets])
-      for (const peer of peers.values()) pairs.push({ from: selfEp, to: peer, direction: "bidirectional" })
+      const peerKeys = new Set([...sources.keys(), ...targets.keys()])
+      for (const key of peerKeys) {
+        const src = sources.get(key)
+        const dst = targets.get(key)
+        if (src?.role === "inout" || dst?.role === "inout" || (src && dst)) {
+          pairs.push({ from: selfEp, to: (src ?? dst)!.endpoint, direction: "bidirectional" })
+        } else if (src) {
+          pairs.push({ from: src.endpoint, to: selfEp, direction: "one-way" })
+        } else if (dst) {
+          pairs.push({ from: selfEp, to: dst.endpoint, direction: "one-way" })
+        }
+      }
     }
 
     const existingLinks = diagram.links
     const addedLinks: Link[] = []
+    let hadExistingMatch = false
     const pairedPorts = new Set<string>()
     let working: Diagram = diagram
 
     for (const pair of pairs) {
-      const alreadyExists = existingLinks.some(link =>
-        link.interfaceId === interfaceId &&
-        link.label.trim().toLowerCase() === norm &&
-        ((link.from.blockId === pair.from.blockId && link.from.portId === pair.from.portId &&
-          link.to.blockId === pair.to.blockId && link.to.portId === pair.to.portId) ||
-         (pair.direction === "bidirectional" &&
-          link.from.blockId === pair.to.blockId && link.from.portId === pair.to.portId &&
-          link.to.blockId === pair.from.blockId && link.to.portId === pair.from.portId)),
-      )
-      if (alreadyExists) continue
+      const alreadyExists = existingLinks.some(link => {
+        if (link.display !== "label" || link.interfaceId !== interfaceId || effectiveNetName(link) !== norm) return false
+        const sameForward = link.from.blockId === pair.from.blockId && link.from.portId === pair.from.portId &&
+          link.to.blockId === pair.to.blockId && link.to.portId === pair.to.portId
+        const sameReverse = link.from.blockId === pair.to.blockId && link.from.portId === pair.to.portId &&
+          link.to.blockId === pair.from.blockId && link.to.portId === pair.from.portId
+        if (pair.direction === "bidirectional") {
+          return link.direction === "bidirectional" && (sameForward || sameReverse)
+        }
+        return (link.direction === "one-way" && sameForward) || (link.direction === "bidirectional" && (sameForward || sameReverse))
+      })
+      if (alreadyExists) {
+        hadExistingMatch = true
+        continue
+      }
       const id = makeId(working, "link")
       const created: Link = {
         id,
@@ -513,7 +508,7 @@ export class Editor {
         direction: pair.direction,
         lineStyle: template?.lineStyle ?? "solid",
         display: "label",
-        label: trimmed,
+        label: template && !template.label.trim() ? "" : trimmed,
         ...(template?.rate ? { rate: template.rate } : {}),
         ...(template?.msgType ? { msgType: template.msgType } : {}),
         ...(template?.frame ? { frame: template.frame } : {}),
@@ -525,6 +520,8 @@ export class Editor {
       pairedPorts.add(`${pair.from.blockId}\0${pair.from.portId}`)
       pairedPorts.add(`${pair.to.blockId}\0${pair.to.portId}`)
     }
+
+    if (addedLinks.length === 0 && hadExistingMatch) return
 
     const updatePort = (bId: Id, port: Port): Port => {
       const key = `${bId}\0${port.id}`

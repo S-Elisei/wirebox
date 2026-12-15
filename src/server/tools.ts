@@ -136,7 +136,7 @@ export async function layoutDocument(
     optimizePorts?: boolean | undefined
     portsOnly?: boolean | undefined
   },
-): Promise<{ summary: DocumentSummary; diagram: LoadedDocument["diagram"] }> {
+): Promise<{ summary: DocumentSummary; diagram: LoadedDocument["diagram"]; geom: string }> {
   let nextDiagram = document.diagram
   if (options.portsOnly !== true) {
     const layoutOptions: Parameters<typeof layoutDiagram>[1] = {}
@@ -149,8 +149,9 @@ export async function layoutDocument(
   if (options.portsOnly === true || options.optimizePorts !== false) {
     nextDiagram = optimizePortOrder(nextDiagram).diagram
   }
+  const geom = formatDiagnosticsOneLine(diagnoseDiagram(nextDiagram).summary)
   const saved = await store.saveDocument(document.ref, document.revision, nextDiagram)
-  return { summary: summarize({ ...saved, diagram: nextDiagram }), diagram: nextDiagram }
+  return { summary: summarize({ ...saved, diagram: nextDiagram }), diagram: nextDiagram, geom }
 }
 
 export async function exportDocument(
@@ -334,17 +335,19 @@ export async function runTool(context: ToolContext, name: ToolName, raw: unknown
     case "create": {
       const input = parseInput(TOOL_INPUTS.create, raw)
       let diagram = "diagram" in input ? input.diagram : createEmptyDiagram(input.title)
-      if ("diagram" in input && input.layout === true) {
+      if ("diagram" in input) {
         const issues = validateDiagram(diagram)
         if (issues.length) throw new DocumentError({ code: "INVALID_DOCUMENT", message: "Invalid diagram.", issues })
-        const options = input.direction === undefined ? {} : { direction: input.direction }
-        const laidOut = layoutDiagram(diagram, options)
-        if (!laidOut.ok) throw new DocumentError({ code: laidOut.code, message: laidOut.message })
-        diagram = optimizePortOrder(laidOut.diagram).diagram
+        if (input.layout === true) {
+          const options = input.direction === undefined ? {} : { direction: input.direction }
+          const laidOut = layoutDiagram(diagram, options)
+          if (!laidOut.ok) throw new DocumentError({ code: laidOut.code, message: laidOut.message })
+          diagram = optimizePortOrder(laidOut.diagram).diagram
+        }
       }
+      const geom = formatDiagnosticsOneLine(diagnoseDiagram(diagram).summary)
       const saved = await store.createDocument(input.ref, diagram)
       const data = summarize({ ...saved, diagram })
-      const geom = formatDiagnosticsOneLine(diagnoseDiagram(diagram).summary)
       return { name, data, summary: `Created ${data.title}. Revision ${data.revision}. ${geom}` }
     }
     case "edit": {
@@ -355,17 +358,16 @@ export async function runTool(context: ToolContext, name: ToolName, raw: unknown
       if (!updated.ok) {
         throw new DocumentError({ code: "INVALID_CHANGE", message: "The changes produce an invalid diagram.", issues: updated.issues })
       }
+      const geom = formatDiagnosticsOneLine(diagnoseDiagram(updated.diagram).summary)
       const saved = await store.saveDocument(document.ref, expectedRevision, updated.diagram)
       const data = summarize({ ...saved, diagram: updated.diagram })
-      const geom = formatDiagnosticsOneLine(diagnoseDiagram(updated.diagram).summary)
       return { name, data, summary: `Saved ${data.title}. Revision ${data.revision}. ${geom}` }
     }
     case "layout": {
       const { ref, expectedRevision, direction, clearWaypoints, optimizePorts, portsOnly } = parseInput(TOOL_INPUTS.layout, raw)
       const document = await store.loadDocument(ref)
       requireRevision(document, expectedRevision)
-      const { summary: data, diagram } = await layoutDocument(store, document, { direction, clearWaypoints, optimizePorts, portsOnly })
-      const geom = formatDiagnosticsOneLine(diagnoseDiagram(diagram).summary)
+      const { summary: data, geom } = await layoutDocument(store, document, { direction, clearWaypoints, optimizePorts, portsOnly })
       const verb = portsOnly ? "Optimized port order in" : "Laid out"
       return { name, data, summary: `${verb} ${data.title}. Revision ${data.revision}. ${geom}` }
     }

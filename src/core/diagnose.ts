@@ -1,7 +1,9 @@
 import {
   computeAllPortGeometry,
+  computePortGeometry,
   computeRecommendedBlockSize,
   expandRect,
+  pointInRectStrict,
   rectsOverlap,
   segmentIntersectsRectStrict,
 } from "./geometry.ts"
@@ -195,7 +197,7 @@ export function optimizePortOrder(
   diagram: Diagram,
 ): { diagram: Diagram; reorderedSides: Array<{ blockId: Id; side: Side; portIds: Id[] }> } {
   let current = diagram
-  // Two passes stabilize mutually connected blocks whose target port coordinates shift on pass 1.
+  // Update port geometry incrementally per block so facing crossed pairs stabilize instead of oscillating.
   for (let pass = 0; pass < 2; pass++) {
     const geometry = computeAllPortGeometry(current.blocks)
     let changed = false
@@ -214,7 +216,10 @@ export function optimizePortOrder(
           changed = true
         }
       }
-      return blockChanged ? { ...block, ports: nextPorts } : block
+      if (!blockChanged) return block
+      const updated = { ...block, ports: nextPorts }
+      geometry.set(block.id, computePortGeometry(updated))
+      return updated
     })
     if (!changed) break
     current = { ...current, blocks: nextBlocks }
@@ -407,8 +412,10 @@ function analyzeCrossings(
 
       const attachedIds = bestDiagram.links
         .filter(link =>
-          (link.from.blockId === blockId && link.from.portId === portId) ||
-          (link.to.blockId === blockId && link.to.portId === portId),
+          link.display !== "label" &&
+          bestRoutes.has(link.id) &&
+          ((link.from.blockId === blockId && link.from.portId === portId) ||
+           (link.to.blockId === blockId && link.to.portId === portId)),
         )
         .map(link => link.id)
 
@@ -427,8 +434,11 @@ function analyzeCrossings(
 
         let linkDetourTooLarge = false
         for (const linkId of attachedIds) {
-          const prevLen = polylineLength(bestRoutes.get(linkId)!.points)
-          const nextLen = polylineLength(trialRoutes.get(linkId)!.points)
+          const prevRoute = bestRoutes.get(linkId)
+          const nextRoute = trialRoutes.get(linkId)
+          if (!prevRoute || !nextRoute) continue
+          const prevLen = polylineLength(prevRoute.points)
+          const nextLen = polylineLength(nextRoute.points)
           if (nextLen > prevLen + Math.max(120, prevLen * 0.45)) {
             linkDetourTooLarge = true
             break
@@ -517,13 +527,24 @@ function findMinorJogs(
       ? { x: block.x + shift, y: block.y, w: block.w, h: block.h }
       : { x: block.x, y: block.y + shift, w: block.w, h: block.h }
 
+    const shiftedObstacle = expandRect(shifted, BLOCK_OBSTACLE_MARGIN)
     for (const other of diagram.blocks) {
       if (other.id === block.id) continue
-      if (rectsOverlap(expandRect(shifted, BLOCK_OBSTACLE_MARGIN), other)) return false
+      if (rectsOverlap(shiftedObstacle, other)) return false
     }
     for (const { group, rect: headerRect } of groupHeaders) {
       if (containsRect(group, block)) {
         if (!containsRect(group, shifted) || rectsOverlap(shifted, headerRect)) return false
+      }
+    }
+    // Reject shifts whose expanded obstacle box would invalidate any existing manual waypoint or fixed span.
+    for (const anyLink of diagram.links) {
+      if (!anyLink.waypoints?.length) continue
+      for (let i = 0; i < anyLink.waypoints.length; i++) {
+        const wp = anyLink.waypoints[i]!
+        if (pointInRectStrict(wp, shiftedObstacle)) return false
+        const nextWp = anyLink.waypoints[i + 1]
+        if (wp.axisToNext && nextWp && segmentIntersectsRectStrict(wp, nextWp, shiftedObstacle)) return false
       }
     }
     for (const otherLink of incidentByBlock.get(block.id) ?? []) {
@@ -593,18 +614,13 @@ export function diagnoseScene(scene: Scene, measureText: TextMeasurer = defaultM
   const { routeList, crossings } = findCrossings(routes, trunkGroups)
   const crossingAnalysis = analyzeCrossings(diagram, routes, crossings)
 
-  // 2. Port ordering mismatches that create avoidable fan crossings.
-  const portSuggestions: PortOrderSuggestion[] = []
-  for (const block of diagram.blocks) {
-    for (const side of SideSchema.options) {
-      const currentOrder = block.ports[side].map(port => port.id)
-      if (currentOrder.length <= 1) continue
-      const suggestedOrder = computeSideOrder(block, side, diagram, scene.portGeometry)
-      if (currentOrder.some((id, index) => suggestedOrder[index] !== id)) {
-        portSuggestions.push({ blockId: block.id, side, currentOrder, suggestedOrder })
-      }
-    }
-  }
+  // 2. Port ordering mismatches derived from the incremental optimizer so diagnostics match layout(portsOnly: true).
+  const portSuggestions: PortOrderSuggestion[] = optimizePortOrder(diagram).reorderedSides.map(({ blockId, side, portIds }) => ({
+    blockId,
+    side,
+    currentOrder: blocksById.get(blockId)!.ports[side].map(port => port.id),
+    suggestedOrder: portIds,
+  }))
 
   // 3. Group header collisions with link polylines.
   const groupHeaders = diagram.groups.map(group => ({
@@ -643,6 +659,9 @@ export function diagnoseScene(scene: Scene, measureText: TextMeasurer = defaultM
     for (const other of placedAnnotations) {
       if (other.linkId === annotation.linkId) continue
       if (rectsOverlap(annotation.bounds, other.bounds)) overlaps.push(`label:${other.linkId}`)
+    }
+    for (const flag of scene.netFlags) {
+      if (rectsOverlap(annotation.bounds, flag.bounds)) overlaps.push(`net-flag:${flag.blockId}.${flag.portId}`)
     }
     if (!overlaps.length) continue
 

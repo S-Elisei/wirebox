@@ -448,7 +448,7 @@ export class Canvas {
     }
     const labelNetKey = (link: Link) => {
       const iface = definitions.get(link.interfaceId)
-      return `${link.interfaceId}\0${(link.label.trim() || iface?.name || "").toLowerCase()}`
+      return `${link.interfaceId}\0${(link.label.trim() || iface?.name.trim() || "").toLowerCase()}`
     }
     const addLink = (link: Link) => {
       netLinks.add(link.id)
@@ -456,7 +456,15 @@ export class Canvas {
       attach(link.to)
       if (link.display === "label") netFlagKeys.add(labelNetKey(link))
     }
-    if (interfaceId) for (const link of this.byInterface.get(interfaceId) ?? []) addLink(link)
+    if (interfaceId) {
+      for (const link of this.byInterface.get(interfaceId) ?? []) addLink(link)
+      for (const flag of scene.netFlags) {
+        if (flag.interfaceId === interfaceId) {
+          netFlagKeys.add(flag.netKey)
+          attach({ blockId: flag.blockId, portId: flag.portId })
+        }
+      }
+    }
     if (!this.editor.filteredInterface) {
       for (const target of targets) {
         const link = linksById.get(target.id)
@@ -659,12 +667,14 @@ export class Canvas {
       }
     }
 
-    const blockIndices = new Map(scene.contracts.blocks.map(entry => [entry.block.id, entry.index]))
+    const blockIndices = this.editor.showCallouts
+      ? new Map(scene.contracts.blocks.map(entry => [entry.block.id, entry.index]))
+      : undefined
     for (const block of diagram.blocks) {
       const geometry = portGeometry.get(block.id)!
       const selfHover = hoveredId === block.id
       const opacity = hasNet && !netBlocks.has(block.id) && !selfHover ? 0.52 : 1
-      this.drawBlock(block, geometry, opacity, primary.has(block.id) || selfHover, netPorts.get(block.id), blockIndices.get(block.id))
+      this.drawBlock(block, geometry, opacity, primary.has(block.id) || selfHover, netPorts.get(block.id), blockIndices?.get(block.id))
     }
     for (const note of diagram.notes) {
       const entry = this.entry("notes", note.id, { "data-entity": note.id })
@@ -1039,9 +1049,9 @@ export class Canvas {
       const link = diagram.links.find(item => item.id === target.id)
       if (event.shiftKey || !wasSelected || (link && editor.selection.size > 1)) editor.select(target.id, event.shiftKey, target.portId)
       else if (editor.selectedPort && !target.portId) editor.select(target.id)
-      if (editor.editable && !event.shiftKey && editor.tool === "select") {
+      if (editor.editable && !event.shiftKey && (editor.tool === "select" || editor.tool === "link")) {
         if (link) {
-          if (wasSelected && element.classList.contains("route-hit")) {
+          if (editor.tool === "select" && wasSelected && element.classList.contains("route-hit")) {
             const route = this.getScene().routes.get(link.id)!
             const edit = findSegmentEdit(link, route, point, this.view.zoom)
             if (edit) action = { kind: "segment", edit }
@@ -1131,6 +1141,10 @@ export class Canvas {
         groups: diagram.groups.map(item => item.id === id ? { ...item, x, y, w, h } : item) }
     } else if (action.kind === "segment") {
       const cross = action.edit.axis === "x" ? "y" : "x"
+      if (Math.abs(gesture.current[cross] - start[cross]) < 3 / this.view.zoom) {
+        this.preview = undefined
+        return
+      }
       const local = { ...action.edit.a, [cross]: action.edit.a[cross] + gesture.current[cross] - start[cross] }
       const offset = this.snapPoint(local, gesture.alt)[cross] - action.edit.a[cross]
       this.preview = offset ? shiftSegment(diagram, action.edit, offset) : undefined

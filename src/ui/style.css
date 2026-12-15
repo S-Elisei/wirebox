@@ -444,15 +444,6 @@ pre.inspector-payload {
   white-space: pre;
 }
 .inspector-payload-line { background: var(--active); color: var(--ink); }
-.inspector-confirmation {
-  display: grid;
-  gap: 7px;
-  padding: 9px;
-  border: 1px solid color-mix(in srgb, var(--danger) 36%, var(--line));
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--danger) 6%, var(--surface));
-}
-.inspector-confirmation ul { margin: 0; padding-inline-start: 18px; }
 .inspector-net-list {
   display: grid;
   gap: 5px;

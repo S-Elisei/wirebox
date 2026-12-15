@@ -75,6 +75,13 @@ export interface LegendEntry {
 export function usedInterfaceLegend(diagram: Diagram, options: ExportOptions): LegendEntry[] {
   if (options.legend === false) return []
   const used = new Set(diagram.links.map(link => link.interfaceId))
+  for (const block of diagram.blocks) {
+    for (const ports of Object.values(block.ports)) {
+      for (const port of ports) {
+        if (port.netLabel) used.add(port.netLabel.interfaceId)
+      }
+    }
+  }
   const interfaces = diagram.interfaces.filter(item => used.has(item.id))
   interfaces.sort((a, b) => compareIds(a.name, b.name) || compareIds(a.id, b.id))
   const entries: LegendEntry[] = interfaces.map(({ name, color, width, dash }) => ({
@@ -128,7 +135,8 @@ export function* drawScene(scene: Scene, options: ExportOptions, measure: TextMe
     }
     const from = blockById.get(link.from.blockId)!.title
     const to = blockById.get(link.to.blockId)!.title
-    const title = [link.label, iface.name, from + " → " + to].filter(Boolean).join(" · ")
+    const arrow = link.direction === "bidirectional" ? " ↔ " : link.direction === "none" ? " — " : " → "
+    const title = [link.label, iface.name, from + arrow + to].filter(Boolean).join(" · ")
     yield { id: "link-" + link.id, title, items }
   }
 

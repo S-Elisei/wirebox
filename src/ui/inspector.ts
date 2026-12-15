@@ -128,7 +128,6 @@ export class Inspector {
   private diagram: Diagram | undefined
   private renderKey = ""
   private searchHit: SearchHit | undefined
-  private confirmation: Editor["confirmation"]
   private typedDiagram: Diagram | undefined
   private titleField: HTMLInputElement | HTMLTextAreaElement | undefined
   private badge: { element: HTMLElement; kind: "link" | "block"; id: Id } | undefined
@@ -143,7 +142,7 @@ export class Inspector {
   ) {}
 
   render(): void {
-    const { diagram, selection, searchHit, confirmation } = this.editor
+    const { diagram, selection, searchHit } = this.editor
     this.panel.inert = this.editor.locked
     const id = selection.values().next().value
     const portId = this.editor.selectedPort
@@ -153,12 +152,11 @@ export class Inspector {
       this.editor.showBadges, this.editor.showCallouts, this.editor.snapToGrid, canSend,
     ])
     const openSearchHit = this.searchHit !== searchHit ? searchHit : undefined
-    const sameContext = this.renderKey === key && this.searchHit === searchHit && this.confirmation === confirmation
+    const sameContext = this.renderKey === key && this.searchHit === searchHit
     if (sameContext && this.diagram === diagram) return
     this.diagram = diagram
     this.renderKey = key
     this.searchHit = searchHit
-    this.confirmation = confirmation
     if (sameContext && this.typedDiagram === diagram) {
       this.updateBadge(diagram)
       return
@@ -192,7 +190,6 @@ export class Inspector {
     }
     header.append(button("×", this.actions.close, "Close inspector"))
     const body = element("div", "inspector-body")
-    if (confirmation) this.renderConfirmation(body, confirmation)
     let afterMount: (() => void) | undefined
     if (selection.size > 1) {
       if (editable) body.append(button("Delete selection", () => this.editor.deleteSelection()))
@@ -288,22 +285,6 @@ export class Inspector {
   private commit(diagram: Diagram, textField?: string): void {
     if (textField !== undefined) this.typedDiagram = diagram
     this.editor.commit(diagram, textField)
-  }
-
-  private renderConfirmation(body: HTMLElement, confirmation: NonNullable<Editor["confirmation"]>): void {
-    const strip = element("section", "inspector-confirmation")
-    strip.setAttribute("aria-label", "Confirm deletion")
-    const list = element("ul")
-    for (const link of confirmation.links) {
-      const context = linkContext(this.editor.diagram, link)
-      list.append(element("li", "", `${link.label || link.id} · ${context.source.block} / ${context.source.port} → ${context.target.block} / ${context.target.port}`))
-    }
-    const controls = element("div", "inspector-actions")
-    const remove = button("Confirm deletion", () => this.editor.acceptConfirmation())
-    remove.className = "danger"
-    controls.append(button("Cancel", () => this.editor.dismissConfirmation()), remove)
-    strip.append(element("strong", "", confirmation.message), list, controls)
-    body.append(strip)
   }
 
   private renderLink(
@@ -497,18 +478,20 @@ export class Inspector {
         const nameInput = element("input")
         nameInput.placeholder = "New net label (e.g. move_permission)"
         nameInput.maxLength = 256
-        const defaultIface = this.editor.lastInterface && this.editor.diagram.interfaces.some(i => i.id === this.editor.lastInterface)
+        const availableInterfaces = this.editor.diagram.interfaces
+        const defaultIface = this.editor.lastInterface && availableInterfaces.some(i => i.id === this.editor.lastInterface)
           ? this.editor.lastInterface
-          : (this.editor.diagram.interfaces[0]?.id ?? "signal")
+          : availableInterfaces[0]?.id
         let chosenIface = defaultIface
         let chosenRole: PortNetLabel["role"] = "out"
-        const ifaceSelect = select(chosenIface, this.editor.diagram.interfaces.map(item => [item.id, item.name] as const), value => {
+        const ifaceSelect = select(chosenIface ?? "", availableInterfaces.map(item => [item.id, item.name] as const), value => {
           chosenIface = value
         })
         const roleSelect = select(chosenRole, NET_ROLES, value => {
           chosenRole = value
         })
         const addNet = () => {
+          if (!chosenIface) return
           if (!nameInput.value.trim()) {
             nameInput.focus()
             return
@@ -521,8 +504,13 @@ export class Inspector {
             addNet()
           }
         })
+        const attachBtn = button("Attach", addNet, "Attach net label to port")
+        if (!chosenIface) {
+          attachBtn.disabled = true
+          ifaceSelect.disabled = true
+        }
         const controlsRow = element("div", "inspector-row")
-        controlsRow.append(ifaceSelect, roleSelect, button("Attach", addNet, "Attach net label to port"))
+        controlsRow.append(ifaceSelect, roleSelect, attachBtn)
         netSection.append(nameInput, controlsRow)
       }
     }
@@ -601,7 +589,8 @@ export class Inspector {
       const entries = links.map(link => {
         const context = linkContext(diagram, link)
         const entry = button(link.label || context.interface.name, () => this.actions.focus(link.id))
-        const path = `${context.source.block} / ${context.source.port} → ${context.target.block} / ${context.target.port}`
+        const arrow = link.direction === "bidirectional" ? "↔" : link.direction === "none" ? "—" : "→"
+        const path = `${context.source.block} / ${context.source.port} ${arrow} ${context.target.block} / ${context.target.port}`
         entry.append(element("small", "", path))
         list.append(entry)
         const searchText = [link.label, path, context.interface.name, link.msgType, link.frame, link.rate, link.payload, link.notes]
@@ -690,7 +679,7 @@ export class Inspector {
     const view = section(body, "View")
     view.append(
       checkbox("Interface badges", this.editor.showBadges, value => this.editor.setViewOption("showBadges", value)),
-      checkbox("Contract callouts [L1]", this.editor.showCallouts, value => this.editor.setViewOption("showCallouts", value)),
+      checkbox("Callouts [B1]/[L1]", this.editor.showCallouts, value => this.editor.setViewOption("showCallouts", value)),
     )
     if (editable) view.append(checkbox("Snap to grid", this.editor.snapToGrid, value => this.editor.setViewOption("snapToGrid", value)))
 
@@ -705,7 +694,11 @@ export class Inspector {
       }))
     }
     for (const definition of diagram.interfaces) {
-      const used = diagram.links.some(link => link.interfaceId === definition.id)
+      const usedByLink = diagram.links.some(link => link.interfaceId === definition.id)
+      const usedByStub = diagram.blocks.some(block =>
+        Object.values(block.ports).some(ports => ports.some(port => port.netLabel?.interfaceId === definition.id)),
+      )
+      const used = usedByLink || usedByStub
       const swatch = element("span", "inspector-interface-color")
       swatch.style.backgroundColor = definition.color
       if (!editable) {
@@ -749,7 +742,7 @@ export class Inspector {
       })
       remove.className = "danger"
       remove.disabled = used
-      if (used) remove.title = "This interface is used by one or more links"
+      if (used) remove.title = "This interface is used by one or more links or net labels"
       details.append(
         summary, field("Name", name), field("Color", color), field("Dash pattern", dash),
         field("Line width", this.numberField(`${key}:width`, definition.width, width => {

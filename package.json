@@ -12,6 +12,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:pages": "node scripts/build.mjs && node scripts/build-pages.mjs",
     "deploy": "node scripts/deploy.mjs",
     "serve": "node dist/wirebox.cjs serve",
     "mcp": "node dist/wirebox.cjs mcp",

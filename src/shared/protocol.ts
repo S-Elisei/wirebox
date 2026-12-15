@@ -228,6 +228,7 @@ export type BootstrapDescriptor =
   | { mode: "mcp" }
   | { mode: "http"; readOnly: boolean; token: string; projectRoot: boolean; initialRef?: Ref }
   | { mode: "embedded"; diagram: Diagram }
+  | { mode: "browser"; diagram: Diagram }
 
 export type ApiResponse<T> =
   | { ok: true; data: T }

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto"
 import { constants } from "node:fs"
 import {
-  lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rmdir, unlink,
+  chmod, lstat, mkdir, mkdtemp, open, readdir, realpath, rename, rmdir, unlink,
 } from "node:fs/promises"
 import path from "node:path"
 import { compareIds, parseDiagram, validateDiagram } from "../core/model.ts"
@@ -358,11 +358,14 @@ export class DocumentStore {
     const filePath = await this.#documentPath(normalized, creating)
     const lock = await acquireDocumentLock(filePath)
     try {
+      let existingMode: number | undefined
       if (creating) {
         if (await entryExists(filePath)) {
           throw new DocumentError({ code: "ALREADY_EXISTS", message: `Diagram already exists: ${normalized.path}` })
         }
       } else {
+        const info = await lstat(filePath)
+        existingMode = info.mode & 0o777
         const currentRevision = revisionOf(await readDocumentBytes(filePath))
         if (currentRevision !== expectedRevision) {
           throw new DocumentError({ code: "REVISION_CONFLICT", message: "Diagram revision changed.", currentRevision })
@@ -371,13 +374,16 @@ export class DocumentStore {
 
       // Flush a complete sibling file before replacing the destination.
       const temporaryPath = path.join(path.dirname(filePath), `.wirebox-${randomUUID()}.tmp`)
-      const temporary = await open(temporaryPath, "wx", 0o600)
+      const temporary = await open(temporaryPath, "wx", existingMode ?? 0o600)
       try {
         try {
           await temporary.writeFile(bytes)
           await temporary.sync()
         } finally {
           await temporary.close()
+        }
+        if (existingMode !== undefined && process.platform !== "win32") {
+          await chmod(temporaryPath, existingMode)
         }
         await rename(temporaryPath, filePath)
       } catch (error) {

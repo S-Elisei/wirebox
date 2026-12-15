@@ -338,10 +338,14 @@ export function setSidePortCount(
   }
 
   const connectedLinks = getConnectedLinksForBlock(diagram, blockId)
-  const usedPorts = new Set<Id>()
+  const connectedPorts = new Set<Id>()
   for (const { from, to } of connectedLinks) {
-    if (from.blockId === blockId) usedPorts.add(from.portId)
-    if (to.blockId === blockId) usedPorts.add(to.portId)
+    if (from.blockId === blockId) connectedPorts.add(from.portId)
+    if (to.blockId === blockId) connectedPorts.add(to.portId)
+  }
+  const stubOnlyPorts = new Set<Id>()
+  for (const port of sidePorts) {
+    if (port.netLabel && !connectedPorts.has(port.id)) stubOnlyPorts.add(port.id)
   }
 
   const removeCount = sidePorts.length - count
@@ -350,11 +354,15 @@ export function setSidePortCount(
   const reversePorts = sidePorts.toReversed()
   for (const port of reversePorts) {
     if (removed.size === removeCount) break
-    if (!usedPorts.has(port.id)) removed.add(port.id)
+    if (!connectedPorts.has(port.id) && !stubOnlyPorts.has(port.id)) removed.add(port.id)
   }
   for (const port of reversePorts) {
     if (removed.size === removeCount) break
-    if (usedPorts.has(port.id)) {
+    if (stubOnlyPorts.has(port.id)) removed.add(port.id)
+  }
+  for (const port of reversePorts) {
+    if (removed.size === removeCount) break
+    if (connectedPorts.has(port.id)) {
       removed.add(port.id)
       affectedPortIds.push(port.id)
     }

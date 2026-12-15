@@ -89,7 +89,8 @@ function contractHeading(entry: Contracts["links"][number]): string {
 
 function contractEndpoints(entry: Contracts["links"][number]): string {
   const { link, sourceBlock, targetBlock } = entry
-  return sourceBlock.title + " / " + portName(sourceBlock, link.from.portId) + " -> " +
+  const arrow = link.direction === "bidirectional" ? " <-> " : link.direction === "none" ? " -- " : " -> "
+  return sourceBlock.title + " / " + portName(sourceBlock, link.from.portId) + arrow +
     targetBlock.title + " / " + portName(targetBlock, link.to.portId)
 }
 
