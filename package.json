@@ -1,0 +1,35 @@
+{
+  "name": "wirebox",
+  "version": "1.0.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "wirebox": "dist/wirebox.cjs"
+  },
+  "engines": {
+    "node": ">=24.13.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "serve": "node dist/wirebox.cjs serve",
+    "mcp": "node dist/wirebox.cjs mcp",
+    "test": "node --test test/ports.test.ts test/serialization.test.ts test/router.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "fontkit": "^3.0.0",
+    "pdfkit": "0.21.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/core": "^2.5.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@types/node": "^24",
+    "@types/pdfkit": "^0.17",
+    "esbuild": "^0.27",
+    "typescript": "^5.9"
+  }
+}

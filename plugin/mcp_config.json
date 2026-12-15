@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "wirebox": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/wirebox.cjs",
+        "mcp",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ]
+    }
+  }
+}

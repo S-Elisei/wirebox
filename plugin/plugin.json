@@ -1,0 +1,12 @@
+{
+  "name": "wirebox",
+  "displayName": "Wirebox",
+  "version": "1.0.0",
+  "description": "Lightweight architecture diagramming tool with uniform per-side block ports, typed communication contracts (CAN, ROS2, SHM, UART, GMSL), interactive inspection, and vector PDF/SVG/HTML export.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Create an architecture diagram for my robotics stack with interfaces and message contracts",
+    "Open Wirebox to edit and inspect the current system diagram",
+    "Export the architecture diagram and message specification legend to PDF and interactive HTML"
+  ]
+}

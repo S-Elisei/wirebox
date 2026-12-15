@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <!-- Orthogonal connectors -->
+  <path d="M126 78 H164 V156 H142" stroke="#167D72" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="134,156 150,146 150,166" fill="#167D72"/>
+  <path d="M126 104 H192 V186 H142" stroke="#2563A6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <polygon points="134,186 150,176 150,196" fill="#2563A6"/>
+
+  <!-- Top-left architectural block -->
+  <rect x="30" y="42" width="96" height="84" rx="10" fill="#EAF2FC" stroke="#2563A6" stroke-width="8"/>
+  <line x1="48" y1="74" x2="106" y2="74" stroke="#2563A6" stroke-width="7" stroke-linecap="round"/>
+  <line x1="48" y1="96" x2="88" y2="96" stroke="#547DAA" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Bottom-left architectural block -->
+  <rect x="30" y="142" width="104" height="72" rx="10" fill="#E8F5F3" stroke="#167D72" stroke-width="8"/>
+  <line x1="48" y1="170" x2="112" y2="170" stroke="#167D72" stroke-width="7" stroke-linecap="round"/>
+  <line x1="48" y1="190" x2="90" y2="190" stroke="#438F87" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Uniform side ports -->
+  <circle cx="126" cy="78" r="7" fill="#FFFFFF" stroke="#167D72" stroke-width="5"/>
+  <circle cx="126" cy="104" r="7" fill="#FFFFFF" stroke="#2563A6" stroke-width="5"/>
+  <circle cx="134" cy="156" r="7" fill="#FFFFFF" stroke="#167D72" stroke-width="5"/>
+  <circle cx="134" cy="186" r="7" fill="#FFFFFF" stroke="#2563A6" stroke-width="5"/>
+  <circle cx="58" cy="126" r="6" fill="#FFFFFF" stroke="#2563A6" stroke-width="4.5"/>
+  <circle cx="98" cy="126" r="6" fill="#FFFFFF" stroke="#2563A6" stroke-width="4.5"/>
+</svg>

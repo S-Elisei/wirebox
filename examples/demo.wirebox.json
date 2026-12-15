@@ -1,0 +1,511 @@
+{
+  "version": 1,
+  "title": "Automated Climate & Irrigation Node (Demo)",
+  "interfaces": [
+    {
+      "id": "can",
+      "name": "CAN",
+      "color": "#2563A6",
+      "dash": [],
+      "width": 2
+    },
+    {
+      "id": "ethernet",
+      "name": "Ethernet",
+      "color": "#397C38",
+      "dash": [],
+      "width": 2.1
+    },
+    {
+      "id": "modbus",
+      "name": "Modbus",
+      "color": "#846034",
+      "dash": [
+        6,
+        3,
+        2,
+        3
+      ],
+      "width": 1.8
+    },
+    {
+      "id": "power",
+      "name": "Power",
+      "color": "#B9443E",
+      "dash": [],
+      "width": 3
+    },
+    {
+      "id": "signal",
+      "name": "Signal",
+      "color": "#526477",
+      "dash": [],
+      "width": 1.5
+    },
+    {
+      "id": "uart",
+      "name": "UART",
+      "color": "#A66A21",
+      "dash": [
+        8,
+        3
+      ],
+      "width": 1.7
+    }
+  ],
+  "groups": [
+    {
+      "id": "grp_actuators",
+      "x": 1016,
+      "y": 80,
+      "w": 336,
+      "h": 472,
+      "label": "Actuators & Telemetry",
+      "labelPosition": "top-left",
+      "borderStyle": "dashed",
+      "tone": "amber"
+    },
+    {
+      "id": "grp_core",
+      "x": 472,
+      "y": 80,
+      "w": 320,
+      "h": 472,
+      "label": "Control Core",
+      "labelPosition": "top-left",
+      "borderStyle": "solid",
+      "tone": "blue"
+    },
+    {
+      "id": "grp_field",
+      "x": 40,
+      "y": 80,
+      "w": 272,
+      "h": 472,
+      "label": "Field Power & Sensors",
+      "labelPosition": "top-left",
+      "borderStyle": "solid",
+      "tone": "neutral"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "blk_climate",
+      "x": 64,
+      "y": 252,
+      "w": 224,
+      "h": 72,
+      "title": "Climate Sensor",
+      "subtitle": "CAN · 5 Hz",
+      "notes": "Ambient temperature, humidity, and CO2 sensor module publishing periodic CAN telemetry frames.",
+      "borderStyle": "solid",
+      "tone": "green",
+      "ports": {
+        "top": [],
+        "right": [
+          {
+            "id": "p_can",
+            "label": "CAN"
+          }
+        ],
+        "bottom": [],
+        "left": []
+      }
+    },
+    {
+      "id": "blk_gateway",
+      "x": 1056,
+      "y": 456,
+      "w": 256,
+      "h": 80,
+      "title": "Telemetry Gateway",
+      "subtitle": "Ethernet · TLS",
+      "notes": "Telemetry bridge buffering time-series metrics and remote setpoint updates over Ethernet.",
+      "borderStyle": "solid",
+      "tone": "teal",
+      "ports": {
+        "top": [],
+        "right": [],
+        "bottom": [],
+        "left": [
+          {
+            "id": "p_eth_in",
+            "label": "ETH"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blk_mcu",
+      "x": 508,
+      "y": 208,
+      "w": 248,
+      "h": 160,
+      "title": "Main Controller",
+      "subtitle": "RTOS · 50 Hz",
+      "notes": "Deterministic control unit running PID climate loops, irrigation schedules, and fault supervision at 50 Hz.",
+      "borderStyle": "solid",
+      "tone": "blue",
+      "ports": {
+        "top": [
+          {
+            "id": "p_24v_in",
+            "label": "24V"
+          }
+        ],
+        "right": [
+          {
+            "id": "p_pump_cmd",
+            "label": "PUMP"
+          },
+          {
+            "id": "p_vent_cmd",
+            "label": "VENT"
+          },
+          {
+            "id": "p_eth_out",
+            "label": "ETH"
+          }
+        ],
+        "bottom": [
+          {
+            "id": "p_diag",
+            "label": "DBG",
+            "netLabel": {
+              "name": "debug_console",
+              "interfaceId": "uart",
+              "role": "out"
+            }
+          }
+        ],
+        "left": [
+          {
+            "id": "p_can_in",
+            "label": "CAN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blk_moisture",
+      "x": 64,
+      "y": 344,
+      "w": 224,
+      "h": 72,
+      "title": "Moisture Array",
+      "subtitle": "CAN · 2 Hz",
+      "notes": "Multi-zone substrate moisture probe sharing the same physical CAN bus with distinct message IDs.",
+      "borderStyle": "solid",
+      "tone": "green",
+      "ports": {
+        "top": [],
+        "right": [
+          {
+            "id": "p_can",
+            "label": "CAN"
+          }
+        ],
+        "bottom": [],
+        "left": []
+      }
+    },
+    {
+      "id": "blk_psu",
+      "x": 64,
+      "y": 120,
+      "w": 224,
+      "h": 72,
+      "title": "Power Distribution",
+      "subtitle": "24V DC · 10 A",
+      "notes": "Regulated 24V DC supply feeding the controller and actuator bay over a shared distribution trunk.",
+      "borderStyle": "solid",
+      "tone": "amber",
+      "ports": {
+        "top": [],
+        "right": [
+          {
+            "id": "p_24v",
+            "label": "24V"
+          }
+        ],
+        "bottom": [],
+        "left": []
+      }
+    },
+    {
+      "id": "blk_pump",
+      "x": 1056,
+      "y": 216,
+      "w": 256,
+      "h": 96,
+      "title": "Irrigation Pump Drive",
+      "subtitle": "Modbus RTU · VFD",
+      "notes": "Variable-frequency irrigation pump drive with dry-run protection and hardware E-Stop input.",
+      "borderStyle": "solid",
+      "tone": "violet",
+      "ports": {
+        "top": [
+          {
+            "id": "p_24v_in",
+            "label": "24V"
+          }
+        ],
+        "right": [],
+        "bottom": [],
+        "left": [
+          {
+            "id": "p_cmd_in",
+            "label": "CMD"
+          },
+          {
+            "id": "p_estop_in",
+            "label": "STOP"
+          }
+        ]
+      }
+    },
+    {
+      "id": "blk_safety",
+      "x": 64,
+      "y": 456,
+      "w": 224,
+      "h": 72,
+      "title": "Safety Relay",
+      "subtitle": "Interlock · 24V NC",
+      "notes": "Hardware emergency-stop relay distributed via EDA net labels to cut actuator power without crossing control wires.",
+      "borderStyle": "solid",
+      "tone": "rose",
+      "ports": {
+        "top": [],
+        "right": [
+          {
+            "id": "p_estop",
+            "label": "STOP"
+          }
+        ],
+        "bottom": [],
+        "left": []
+      }
+    },
+    {
+      "id": "blk_vent",
+      "x": 1056,
+      "y": 344,
+      "w": 256,
+      "h": 96,
+      "title": "Ventilation Actuator",
+      "subtitle": "CAN · Stepper",
+      "notes": "Motorized roof vent actuator tracking target aperture percentage with end-stop feedback.",
+      "borderStyle": "solid",
+      "tone": "violet",
+      "ports": {
+        "top": [],
+        "right": [
+          {
+            "id": "p_24v_in",
+            "label": "24V"
+          }
+        ],
+        "bottom": [],
+        "left": [
+          {
+            "id": "p_cmd_in",
+            "label": "CMD"
+          },
+          {
+            "id": "p_estop_in",
+            "label": "STOP"
+          }
+        ]
+      }
+    }
+  ],
+  "notes": [
+    {
+      "id": "note_title",
+      "x": 40,
+      "y": 24,
+      "text": "Automated Climate & Irrigation Node (Wirebox Demo)",
+      "size": "title",
+      "tone": "neutral"
+    }
+  ],
+  "links": [
+    {
+      "id": "lnk_can_climate",
+      "from": {
+        "blockId": "blk_climate",
+        "portId": "p_can"
+      },
+      "to": {
+        "blockId": "blk_mcu",
+        "portId": "p_can_in"
+      },
+      "interfaceId": "can",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "label": "CAN 0x110 Climate",
+      "rate": "5 Hz",
+      "msgType": "CAN 0x110 EnvSample",
+      "payload": "int16  temp_c_x100     # degC * 100\nuint16 humidity_pct_x10\nuint16 co2_ppm\nuint8  status_flags"
+    },
+    {
+      "id": "lnk_can_moisture",
+      "from": {
+        "blockId": "blk_moisture",
+        "portId": "p_can"
+      },
+      "to": {
+        "blockId": "blk_mcu",
+        "portId": "p_can_in"
+      },
+      "interfaceId": "can",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "label": "CAN 0x120 Moisture",
+      "rate": "2 Hz",
+      "msgType": "CAN 0x120 SoilSample",
+      "payload": "uint16 zone_moisture[4] # 0..1000 permille\nint16  soil_temp_x100\nuint8  probe_health"
+    },
+    {
+      "id": "lnk_estop_pump",
+      "from": {
+        "blockId": "blk_safety",
+        "portId": "p_estop"
+      },
+      "to": {
+        "blockId": "blk_pump",
+        "portId": "p_estop_in"
+      },
+      "interfaceId": "signal",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "display": "label",
+      "label": "e_stop",
+      "rate": "async",
+      "msgType": "24V NC Safe Torque Off",
+      "notes": "Hardware-wired safety cutoff; opens drive contactor within 20 ms."
+    },
+    {
+      "id": "lnk_estop_vent",
+      "from": {
+        "blockId": "blk_safety",
+        "portId": "p_estop"
+      },
+      "to": {
+        "blockId": "blk_vent",
+        "portId": "p_estop_in"
+      },
+      "interfaceId": "signal",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "display": "label",
+      "label": "e_stop",
+      "rate": "async",
+      "msgType": "24V NC Safe Torque Off",
+      "notes": "Halts vent motor immediately on safety interlock trip."
+    },
+    {
+      "id": "lnk_mcu_gw",
+      "from": {
+        "blockId": "blk_mcu",
+        "portId": "p_eth_out"
+      },
+      "to": {
+        "blockId": "blk_gateway",
+        "portId": "p_eth_in"
+      },
+      "interfaceId": "ethernet",
+      "direction": "bidirectional",
+      "lineStyle": "solid",
+      "label": "Telemetry & Setpoints",
+      "rate": "1 Hz",
+      "msgType": "JSON / TCP Frame",
+      "payload": "uint64 timestamp_ms\nfloat  zone_setpoints[4]\nobject sensor_snapshot\nstring alarm_state"
+    },
+    {
+      "id": "lnk_mcu_pump",
+      "from": {
+        "blockId": "blk_mcu",
+        "portId": "p_pump_cmd"
+      },
+      "to": {
+        "blockId": "blk_pump",
+        "portId": "p_cmd_in"
+      },
+      "interfaceId": "modbus",
+      "direction": "bidirectional",
+      "lineStyle": "solid",
+      "label": "Pump Setpoint",
+      "rate": "10 Hz",
+      "msgType": "Modbus Reg 0x0100-0x0104",
+      "payload": "uint16 target_flow_lpm_x10\nuint16 actual_flow_lpm_x10\nuint16 pressure_kpa\nuint16 fault_code"
+    },
+    {
+      "id": "lnk_mcu_vent",
+      "from": {
+        "blockId": "blk_mcu",
+        "portId": "p_vent_cmd"
+      },
+      "to": {
+        "blockId": "blk_vent",
+        "portId": "p_cmd_in"
+      },
+      "interfaceId": "can",
+      "direction": "bidirectional",
+      "lineStyle": "solid",
+      "label": "Vent Aperture",
+      "rate": "10 Hz",
+      "msgType": "CAN 0x210 VentCmd",
+      "payload": "uint16 target_open_pct_x10 # 0..1000\nuint16 actual_open_pct_x10\nuint8  limit_switches"
+    },
+    {
+      "id": "lnk_pwr_mcu",
+      "from": {
+        "blockId": "blk_psu",
+        "portId": "p_24v"
+      },
+      "to": {
+        "blockId": "blk_mcu",
+        "portId": "p_24v_in"
+      },
+      "interfaceId": "power",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "label": "24V DC",
+      "rate": "DC bus"
+    },
+    {
+      "id": "lnk_pwr_pump",
+      "from": {
+        "blockId": "blk_psu",
+        "portId": "p_24v"
+      },
+      "to": {
+        "blockId": "blk_pump",
+        "portId": "p_24v_in"
+      },
+      "interfaceId": "power",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "label": "24V DC",
+      "rate": "DC bus"
+    },
+    {
+      "id": "lnk_pwr_vent",
+      "from": {
+        "blockId": "blk_psu",
+        "portId": "p_24v"
+      },
+      "to": {
+        "blockId": "blk_vent",
+        "portId": "p_24v_in"
+      },
+      "interfaceId": "power",
+      "direction": "one-way",
+      "lineStyle": "solid",
+      "label": "24V DC",
+      "rate": "DC bus"
+    }
+  ]
+}
